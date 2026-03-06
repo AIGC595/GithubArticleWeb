@@ -54,12 +54,17 @@ nano .env
 **开发/测试模式 (直接启动):**
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
-**生产模式 (建议使用 Systemd + Gunicorn/Uvicorn):**
+**生产模式 (Linux 后台永久运行):**
 
-如果使用 Systemd 管理服务 (Linux):
+使用 `nohup` (简单方式):
+```bash
+nohup uvicorn main:app --host 0.0.0.0 --port 8001 > backend.log 2>&1 &
+```
+
+或者使用 Systemd (推荐方式):
 
 创建文件 `/etc/systemd/system/github-article-backend.service`:
 
@@ -72,7 +77,7 @@ After=network.target
 User=root
 WorkingDirectory=/var/www/GithubArticleWeb/backend
 Environment="PATH=/var/www/GithubArticleWeb/backend/venv/bin"
-ExecStart=/var/www/GithubArticleWeb/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 4
+ExecStart=/var/www/GithubArticleWeb/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8001 --workers 4
 
 [Install]
 WantedBy=multi-user.target
@@ -120,35 +125,62 @@ sudo apt update
 sudo apt install nginx
 ```
 
+项目根目录已提供 `nginx.conf` 配置文件，你可以根据实际情况修改。
+
 配置 Nginx (`/etc/nginx/sites-available/github-article-web`):
 
 ```nginx
 server {
-    listen 80;
-    server_name your_domain.com;  # 替换为你的域名或 IP
+    listen 8080;
+    # 请将下面的域名替换为你自己的域名或服务器 IP
+    server_name wjwm.online www.wjwm.online;
 
-    # 前端静态文件
+    # 设置最大请求体大小 (上传图片等可能需要较大空间)
+    client_max_body_size 50M;
+
+    # 前端 Vue 应用构建后的 dist 目录路径
+    # 假设部署在 /var/www/GithubArticleWeb/frontend/dist
+    root /var/www/GithubArticleWeb/frontend/dist;
+    index index.html;
+
+    # 开启 Gzip 压缩，加速传输
+    gzip on;
+    gzip_min_length 1k;
+    gzip_comp_level 6;
+    gzip_types text/plain text/css text/javascript application/json application/javascript application/x-javascript application/xml;
+    gzip_vary on;
+
+    # 核心配置：处理 Vue Router 的 History 模式
+    # 任何找不到的文件都重定向到 index.html，交给 Vue 路由处理
     location / {
-        root /var/www/GithubArticleWeb/frontend/dist;
-        index index.html;
         try_files $uri $uri/ /index.html;
     }
 
+    # 静态资源缓存优化 (Vite 打包后的 assets 目录)
+    # 这些文件通常带有 hash 值，可以设置较长的缓存时间
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000";
+        access_log off;
+    }
+
     # 后端 API 反向代理
+    # 将 /api 开头的请求转发到后端服务 (运行在 8001 端口)
     location /api {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
-    
+
     # Swagger 文档 (可选)
     location /docs {
-        proxy_pass http://127.0.0.1:8000/docs;
+        proxy_pass http://127.0.0.1:8001/docs;
     }
-    
+
     location /openapi.json {
-        proxy_pass http://127.0.0.1:8000/openapi.json;
+        proxy_pass http://127.0.0.1:8001/openapi.json;
     }
 }
 ```
