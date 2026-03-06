@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-apple-gray: #f5f5f7;
+  --color-apple-blue: #0071e3;
+  --color-apple-text: #1d1d1f;
+  --font-sans: "SF Pro Text", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+/* Typography plugin is included automatically if installed, or via @plugin */
+@plugin "@tailwindcss/typography";
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--color-apple-gray);
+  color: var(--color-apple-text);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
