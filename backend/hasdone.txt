@@ -3,3 +3,5 @@ agentscope-ai/ReMe https://github.com/agentscope-ai/ReMe
 ruvnet/RuView https://github.com/ruvnet/RuView
 openclaw/openclaw https://github.com/openclaw/openclaw
 alibaba/OpenSandbox https://github.com/alibaba/OpenSandbox
+QwenLM/Qwen-Agent https://github.com/QwenLM/Qwen-Agent
+moeru-ai/airi https://github.com/moeru-ai/airi

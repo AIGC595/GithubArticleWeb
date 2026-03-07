@@ -102,11 +102,6 @@ async def generate_article(request: GenerateRequest):
     print(f"🚀 开始处理项目: {project.name}")
 
     # 1. 截图热榜 (Trending Screenshot)
-    # Note: In the original script, this is done once per run. 
-    # Here we might do it every time or check if we have a fresh one.
-    # For simplicity, we'll do it every time or maybe skip if it takes too long.
-    # Let's do it as requested.
-    
     trending_url = f"https://github.com/trending/{language}?since={since}"
     trending_screenshot_url = ""
     # simple caching based on filename timestamp could be added, but keeping it simple
@@ -114,8 +109,6 @@ async def generate_article(request: GenerateRequest):
     
     print(f"📸 正在截图热榜页面：{trending_url} ...")
     
-    # Use asyncio.to_thread to run screenshot in a separate thread
-    # This avoids event loop conflicts on Windows (Playwright requires ProactorEventLoop)
     if await asyncio.to_thread(run_screenshot, trending_url, trending_screenshot_path):
          print(f"✅ 热榜截图成功")
          t_img_url = upload_image_to_github(trending_screenshot_path, os.path.basename(trending_screenshot_path))
