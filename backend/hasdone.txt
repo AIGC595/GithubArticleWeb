@@ -5,3 +5,5 @@ openclaw/openclaw https://github.com/openclaw/openclaw
 alibaba/OpenSandbox https://github.com/alibaba/OpenSandbox
 QwenLM/Qwen-Agent https://github.com/QwenLM/Qwen-Agent
 moeru-ai/airi https://github.com/moeru-ai/airi
+666ghj/MiroFish https://github.com/666ghj/MiroFish
+openai/skills https://github.com/openai/skills
