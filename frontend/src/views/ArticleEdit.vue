@@ -166,6 +166,14 @@ onUnmounted(() => {
             class="flex-1 w-full p-8 resize-none focus:outline-none font-mono text-[15px] leading-relaxed text-[#1d1d1f] selection:bg-[#0071e3]/20"
             placeholder="Write your markdown here..."
           ></textarea>
+
+          <!-- Saving Overlay -->
+          <div v-if="saving" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/60 backdrop-blur-[1px] transition-all duration-300">
+            <div class="relative flex items-center justify-center">
+              <div class="w-10 h-10 rounded-full border-[3px] border-gray-200 border-t-[#0071e3] animate-spin"></div>
+            </div>
+            <span class="mt-3 text-[13px] font-medium text-[#86868b] tracking-wide">Saving...</span>
+          </div>
         </div>
 
         <!-- Right Column: Preview -->

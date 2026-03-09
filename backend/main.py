@@ -7,6 +7,7 @@ import datetime
 import sys
 import asyncio
 from typing import List, Optional
+from db import supabase
 
 # Set up the event loop policy for Windows
 if sys.platform.startswith("win"):
@@ -30,8 +31,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-HASDONE_FILE = "hasdone.txt"
-
 class ProjectModel(BaseModel):
     name: str
     url: str
@@ -44,26 +43,36 @@ class GenerateRequest(BaseModel):
     language: str = "python"
     since: str = "daily"
 
-def load_hasdone_projects():
-    """读取已处理过的项目列表"""
-    hasdone = set()
-    if os.path.exists(HASDONE_FILE):
-        with open(HASDONE_FILE, "r", encoding="utf-8") as f:
-            for line in f:
-                parts = line.strip().split()
-                if parts:
-                    hasdone.add(parts[0]) 
-    return hasdone
+def get_processed_projects_set():
+    """Returns a set of processed project names from Supabase"""
+    try:
+        response = supabase.table("processed_projects").select("project_name").execute()
+        return {item["project_name"] for item in response.data}
+    except Exception as e:
+        print(f"Error fetching processed projects: {e}")
+        return set()
 
-def save_to_hasdone(project_name, project_url):
-    """将项目写入 hasdone.txt"""
-    with open(HASDONE_FILE, "a", encoding="utf-8") as f:
-        f.write(f"{project_name} {project_url}\n")
+def save_processed_project(project_name, project_url):
+    """Save processed project to Supabase"""
+    try:
+        data = {"project_name": project_name, "project_url": project_url}
+        supabase.table("processed_projects").upsert(data, on_conflict="project_name").execute()
+    except Exception as e:
+        print(f"Error saving processed project: {e}")
+
+def save_article_to_db(project_name, content):
+    """Save article content to Supabase"""
+    try:
+        data = {"project_name": project_name, "content": content}
+        supabase.table("articles").upsert(data, on_conflict="project_name").execute()
+    except Exception as e:
+        print(f"Error saving article to DB: {e}")
+        raise e
 
 @app.get("/api/trending")
 def get_trending(language: str = "", since: str = "daily"):
     projects = get_trending_projects(language, since)
-    hasdone = load_hasdone_projects()
+    hasdone = get_processed_projects_set()
     
     results = []
     for p in projects:
@@ -75,23 +84,20 @@ def get_trending(language: str = "", since: str = "daily"):
 
 @app.get("/api/generated")
 def get_generated_articles():
-    generated_projects = []
-    if os.path.exists(HASDONE_FILE):
-        with open(HASDONE_FILE, "r", encoding="utf-8") as f:
-            for line in f:
-                parts = line.strip().split()
-                if len(parts) >= 2:
-                    generated_projects.append({
-                        "name": parts[0],
-                        "url": parts[1]
-                    })
-                elif len(parts) == 1:
-                     generated_projects.append({
-                        "name": parts[0],
-                        "url": ""
-                    })
-    # Return latest first
-    return generated_projects[::-1]
+    try:
+        # Order by created_at desc (latest first)
+        response = supabase.table("processed_projects").select("project_name, project_url").order("created_at", desc=True).execute()
+        
+        generated_projects = []
+        for item in response.data:
+            generated_projects.append({
+                "name": item["project_name"],
+                "url": item.get("project_url", "")
+            })
+        return generated_projects
+    except Exception as e:
+        print(f"Error getting generated articles: {e}")
+        return []
 
 @app.post("/api/generate")
 async def generate_article(request: GenerateRequest):
@@ -177,17 +183,14 @@ async def generate_article(request: GenerateRequest):
             article_content = f"{img_markdown}\n\n{article_content}"
 
     # 6. 保存并记录
-    # save_to_hasdone(project.name, project.url) # Move to separate endpoint or do it here?
-    # Let's do it here
-    save_to_hasdone(project.name, project.url)
+    save_processed_project(project.name, project.url)
     
-    # Save local file as backup
+    # Save to Supabase
     try:
-        os.makedirs("articles", exist_ok=True)
-        with open(f"articles/{safe_name}.md", "w", encoding="utf-8") as f:
-            f.write(article_content)
+        save_article_to_db(project.name, article_content)
     except Exception as e:
-        print(f"Failed to save local file: {e}")
+        print(f"Failed to save article to DB: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to save article: {e}")
 
     return {"content": article_content, "project": project.name}
 
@@ -196,30 +199,23 @@ class ArticleUpdate(BaseModel):
 
 @app.put("/api/article/{project_name:path}")
 async def update_article(project_name: str, update: ArticleUpdate):
-    safe_name = project_name.replace("/", "_")
-    # Ensure articles directory exists
-    os.makedirs("articles", exist_ok=True)
-    file_path = f"articles/{safe_name}.md"
-    
     try:
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(update.content)
+        save_article_to_db(project_name, update.content)
         return {"message": "文章保存成功", "project": project_name}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"保存文章失败: {str(e)}")
 
 @app.get("/api/article/{project_name:path}")
 async def get_article(project_name: str):
-    safe_name = project_name.replace("/", "_")
-    file_path = f"articles/{safe_name}.md"
-    
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="文章未找到")
-        
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        response = supabase.table("articles").select("content").eq("project_name", project_name).execute()
+        if not response.data:
+             raise HTTPException(status_code=404, detail="文章未找到")
+        
+        content = response.data[0]["content"]
         return {"content": content, "project": project_name}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"读取文章失败: {str(e)}")
 
