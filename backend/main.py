@@ -14,7 +14,7 @@ if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 # Import existing modules
-from collect import get_trending_projects, ProjectInfo
+from collect import get_trending_projects, ProjectInfo, get_project_details
 from fetch_readme import get_readme
 from analysis_readme import analyze_project
 from screenshot import run_screenshot, take_screenshot_async
@@ -43,6 +43,9 @@ class GenerateRequest(BaseModel):
     language: str = "python"
     since: str = "daily"
 
+class RegenerateRequest(BaseModel):
+    projectName: str
+
 def get_processed_projects_set():
     """Returns a set of processed project names from Supabase"""
     try:
@@ -69,42 +72,7 @@ def save_article_to_db(project_name, content):
         print(f"Error saving article to DB: {e}")
         raise e
 
-@app.get("/api/trending")
-def get_trending(language: str = "", since: str = "daily"):
-    projects = get_trending_projects(language, since)
-    hasdone = get_processed_projects_set()
-    
-    results = []
-    for p in projects:
-        p_dict = p.to_dict()
-        p_dict["is_done"] = p.name in hasdone
-        results.append(p_dict)
-    
-    return results
-
-@app.get("/api/generated")
-def get_generated_articles():
-    try:
-        # Order by created_at desc (latest first)
-        response = supabase.table("processed_projects").select("project_name, project_url").order("created_at", desc=True).execute()
-        
-        generated_projects = []
-        for item in response.data:
-            generated_projects.append({
-                "name": item["project_name"],
-                "url": item.get("project_url", "")
-            })
-        return generated_projects
-    except Exception as e:
-        print(f"Error getting generated articles: {e}")
-        return []
-
-@app.post("/api/generate")
-async def generate_article(request: GenerateRequest):
-    project = request.project
-    language = request.language
-    since = request.since
-    
+async def perform_generation_logic(project, language, since):
     print(f"🚀 开始处理项目: {project.name}")
 
     # 1. 截图热榜 (Trending Screenshot)
@@ -191,8 +159,61 @@ async def generate_article(request: GenerateRequest):
     except Exception as e:
         print(f"Failed to save article to DB: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to save article: {e}")
+    
+    return article_content
 
-    return {"content": article_content, "project": project.name}
+@app.get("/api/trending")
+def get_trending(language: str = "", since: str = "daily"):
+    projects = get_trending_projects(language, since)
+    hasdone = get_processed_projects_set()
+    
+    results = []
+    for p in projects:
+        p_dict = p.to_dict()
+        p_dict["is_done"] = p.name in hasdone
+        results.append(p_dict)
+    
+    return results
+
+@app.get("/api/generated")
+def get_generated_articles():
+    try:
+        # Order by created_at desc (latest first)
+        response = supabase.table("processed_projects").select("project_name, project_url").order("created_at", desc=True).execute()
+        
+        generated_projects = []
+        for item in response.data:
+            generated_projects.append({
+                "name": item["project_name"],
+                "url": item.get("project_url", "")
+            })
+        return generated_projects
+    except Exception as e:
+        print(f"Error getting generated articles: {e}")
+        return []
+
+@app.post("/api/generate")
+async def generate_article(request: GenerateRequest):
+    article_content = await perform_generation_logic(request.project, request.language, request.since)
+    return {"content": article_content, "project": request.project.name}
+
+@app.post("/api/regenerate")
+async def regenerate_article(request: RegenerateRequest):
+    project_info = get_project_details(request.projectName)
+    if not project_info:
+        raise HTTPException(status_code=404, detail="Project details not found")
+        
+    # Convert ProjectInfo to ProjectModel compatible object or use it directly if fields match
+    # ProjectModel expects: name, url, description, stars, language
+    # ProjectInfo has: name, url, description, stars, language
+    # So we can just use project_info as the project object.
+    
+    language = project_info.language if project_info.language != "Unknown" else "python"
+    # Default since to daily
+    since = "daily"
+    
+    article_content = await perform_generation_logic(project_info, language, since)
+    return {"content": article_content, "project": request.projectName}
 
 class ArticleUpdate(BaseModel):
     content: str

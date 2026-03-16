@@ -2,7 +2,7 @@
 import { ref, onMounted, computed, watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { marked } from 'marked';
-import { getArticle, updateArticle } from '../api';
+import { getArticle, updateArticle, regenerateArticle } from '../api';
 
 const route = useRoute();
 const router = useRouter();
@@ -10,6 +10,7 @@ const projectName = route.params.projectName; // Will be encoded
 
 const loading = ref(true);
 const saving = ref(false);
+const regenerating = ref(false);
 const error = ref(null);
 const rawContent = ref('');
 const renderedContent = computed(() => marked(rawContent.value));
@@ -82,6 +83,35 @@ const saveArticle = async () => {
     }, 2000);
   } finally {
     saving.value = false;
+  }
+};
+
+const handleRegenerate = async () => {
+  if (regenerating.value) return;
+  if (!confirm('Are you sure you want to regenerate the article? This will overwrite the current content.')) return;
+  
+  regenerating.value = true;
+  rawContent.value = ''; // Clear content
+  try {
+    const decodedName = decodeURIComponent(projectName);
+    const res = await regenerateArticle(decodedName);
+    rawContent.value = res.data.content;
+    toastMessage.value = "Article regenerated successfully!";
+    showCopySuccess.value = true;
+    setTimeout(() => {
+      showCopySuccess.value = false;
+    }, 2000);
+  } catch (err) {
+    console.error(err);
+    toastMessage.value = "Failed to regenerate article.";
+    showCopySuccess.value = true;
+    setTimeout(() => {
+      showCopySuccess.value = false;
+    }, 2000);
+    // Restore content if needed or fetch again
+    fetchArticle();
+  } finally {
+    regenerating.value = false;
   }
 };
 
@@ -158,6 +188,12 @@ onUnmounted(() => {
               </button>
               <span class="text-[11px] font-bold text-[#86868b] uppercase tracking-widest">Markdown Editor</span>
             </div>
+            <button @click="handleRegenerate" :disabled="regenerating" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-md text-xs font-medium text-gray-700 transition-colors flex items-center gap-1.5" title="Regenerate Article">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Regenerate
+            </button>
           </div>
           <textarea 
             ref="editorRef"
@@ -173,6 +209,14 @@ onUnmounted(() => {
               <div class="w-10 h-10 rounded-full border-[3px] border-gray-200 border-t-[#0071e3] animate-spin"></div>
             </div>
             <span class="mt-3 text-[13px] font-medium text-[#86868b] tracking-wide">Saving...</span>
+          </div>
+
+          <!-- Regenerating Overlay -->
+          <div v-if="regenerating" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white transition-all duration-300">
+            <div class="relative flex items-center justify-center">
+              <div class="w-10 h-10 rounded-full border-[3px] border-gray-200 border-t-[#0071e3] animate-spin"></div>
+            </div>
+            <span class="mt-3 text-[13px] font-medium text-[#86868b] tracking-wide">Regenerating...</span>
           </div>
         </div>
 

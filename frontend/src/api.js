@@ -21,6 +21,10 @@ export const updateArticle = (projectName, content) => {
   return api.put(`/article/${encodeURIComponent(projectName)}`, { content });
 };
 
+export const regenerateArticle = (projectName) => {
+  return api.post(`/regenerate`, { projectName });
+};
+
 export const getGeneratedArticles = () => {
   return api.get('/generated');
 };

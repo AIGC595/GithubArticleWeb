@@ -97,3 +97,68 @@ def get_trending_projects(language="python", since="daily"):
             continue
 
     return projects_list
+
+def get_project_details(project_name):
+    """
+    抓取 GitHub 项目详情
+    :param project_name: "owner/repo"
+    :return: ProjectInfo
+    """
+    url = f"https://github.com/{project_name}"
+    print(f"🔄 正在获取项目详情: {url} ...")
+    
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
+
+    description = "暂无描述"
+    stars = "Unknown"
+    language = "Unknown"
+
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+        response.raise_for_status()
+        
+        soup = BeautifulSoup(response.text, 'html.parser')
+        
+        # 1. Description
+        # Often in .f4 near top
+        desc_tag = soup.select_one('p.f4')
+        if not desc_tag:
+            desc_tag = soup.select_one('.Layout-sidebar .f4')
+        if desc_tag:
+            description = desc_tag.get_text(strip=True)
+            
+        # 2. Stars
+        # Check specific ID first
+        star_tag = soup.select_one('#repo-stars-counter-star')
+        if not star_tag:
+             # Fallback to finding link to stargazers
+             star_link = soup.select_one('a[href$="/stargazers"] strong')
+             if star_link:
+                 star_tag = star_link
+        
+        # If still not found, try searching for any element with star count logic
+        # But for now keep it simple
+                 
+        if star_tag:
+            stars = star_tag.get_text(strip=True)
+            stars = stars.replace(',', '').replace('\n', '').strip()
+
+        # 3. Language
+        # Usually in the sidebar under "Languages"
+        # .BorderGrid-cell ...
+        lang_stats = soup.select_one('.BorderGrid-cell ul.list-style-none li.d-inline a span.text-bold')
+        if lang_stats:
+            language = lang_stats.get_text(strip=True)
+        else:
+             # Try other selector
+             lang_tag = soup.select_one('span[itemprop="programmingLanguage"]')
+             if lang_tag:
+                 language = lang_tag.get_text(strip=True)
+
+    except Exception as e:
+        print(f"❌ 获取项目详情失败: {e}")
+        # Continue with defaults
+
+    return ProjectInfo(project_name, url, description, stars, language)
